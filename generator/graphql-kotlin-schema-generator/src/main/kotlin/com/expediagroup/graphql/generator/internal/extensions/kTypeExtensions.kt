@@ -18,17 +18,34 @@ package com.expediagroup.graphql.generator.internal.extensions
 
 import com.expediagroup.graphql.generator.exceptions.InvalidWrappedTypeException
 import com.expediagroup.graphql.generator.execution.OptionalInput
+import java.util.Collections
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.withNullability
 import kotlin.reflect.jvm.jvmErasure
 
+private val subclassCache = Collections.synchronizedMap(
+    object : LinkedHashMap<Pair<KClass<*>, KClass<*>>, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<KClass<*>, KClass<*>>, Boolean>?): Boolean {
+            return size > 1000
+        }
+    }
+)
+
 internal fun KType.getKClass() = this.jvmErasure
 
 internal fun KType.getJavaClass(): Class<*> = this.getKClass().java
 
-internal fun KType.isSubclassOf(kClass: KClass<*>) = this.getKClass().isSubclassOf(kClass)
+internal fun KType.isSubclassOf(kClass: KClass<*>): Boolean {
+    val thisKClass = this.getKClass()
+    val key = thisKClass to kClass
+    return subclassCache[key] ?: run {
+        val result = thisKClass.isSubclassOf(kClass)
+        subclassCache[key] = result
+        result
+    }
+}
 
 internal fun KType.isList() = this.isSubclassOf(List::class)
 
